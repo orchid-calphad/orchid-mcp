@@ -85,3 +85,7 @@ def report_url_for(r: dict) -> str | None:
     else:
         shown = None
     return report_issue_url(r.get("id"), r.get("system"), src.get("doi"), page, shown)
+
+
+# Backward-compatible names: the pre-restyle spellings keep working.
+ISSUE_URL, TEMPLATE, VALUE_MAX, REPORT_NOTE = issue_url, template, value_max, report_note

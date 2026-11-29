@@ -100,6 +100,19 @@ class DataSource:
         """Where the files come from: the local directory, or the base URL."""
         return str(self.local_dir) if self.local_dir else self.base_url
 
+    def public_url(self, path: str, public_base: str | None = None) -> str:
+        """Public URL of a file.
+
+        Args:
+            path (str): File path inside the data release.
+            public_base (str | None): Base URL that replaces ``base_url`` (for example the public site address).
+
+        Returns:
+            The base URL followed by the cleaned path.
+        """
+        base = public_base or self.base_url
+        return (base if base.endswith("/") else base + "/") + _clean_path(path)
+
     def _cache_file(self, path: str) -> Path:
         """Cache location of a remote file, keyed by a hash of the base URL.
 
@@ -263,3 +276,7 @@ def sources_from_env() -> tuple[DataSource, DataSource]:
     data = DataSource(env.get("ORCHID_DATA_DIR") or None, env.get("ORCHID_DATA_URL", default_data_url), **common)
     site = DataSource(env.get("ORCHID_SITE_DATA_DIR") or None, env.get("ORCHID_SITE_DATA_URL", default_site_data_url), **common)
     return data, site
+
+
+# Backward-compatible names: the pre-restyle spellings keep working.
+DEFAULT_DATA_URL, DEFAULT_SITE_DATA_URL, USER_AGENT = default_data_url, default_site_data_url, user_agent

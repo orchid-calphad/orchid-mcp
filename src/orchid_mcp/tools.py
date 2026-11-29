@@ -10,23 +10,24 @@ classes or across DFT sources.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
+from . import bibliography, constants, phases, report, summaries
 from .bibliography import BibliographyTools, bib_used_default
+from .chem import ChemError, composition_system, element, parse_formula, pretty_system, system_id  # noqa: F401
 from .constants import default_limit
 from .core import OrchidCore
+from .datasource import DataSource, DataSourceError, NotFound, sources_from_env  # noqa: F401, TC001
 from .dft import DftTools
 from .diagrams import DiagramsTools
 from .errors import OrchidError
 from .papers import PapersTools
 from .phases import PhasesTools
 from .prompts import cite_orchid_prompt
+from .report import report_issue_url, report_url_for  # noqa: F401
 from .summaries import ml_fold, ml_folds, summarize_budget, summarize_record
 from .systems import SystemsTools
 from .tdb import TdbTools, tdb_max_bytes
-
-if TYPE_CHECKING:
-    from .datasource import DataSource
 
 __all__ = [
     "Orchid",
@@ -423,3 +424,26 @@ class Orchid:
             The matching structure types with example phase ids.
         """
         return self._phases.get_structure_type(query=query, limit=limit)
+
+
+# Backward-compatible names: the pre-restyle spellings keep working (this module used to hold them all).
+BIB_CITE_TEXT, BIB_DIRECTIONS, BIB_RELATIONS, BIB_ROLES = (
+    bibliography.bib_cite_text,
+    bibliography.bib_directions,
+    bibliography.bib_relations,
+    bibliography.bib_roles,
+)
+BIB_USED_MAX = bibliography.bib_used_default
+CITE_TEXT, DFT_LAYERS, EVIDENCE_CLASSES = constants.cite_text, constants.dft_layers, constants.evidence_classes
+FIELDS, FIELDS_NOTE = ("summary", "full"), constants.fields_note
+KJ_PER_MOL_PER_EV, QUOTE_MAX, SITE_URL = constants.kj_per_mol_per_ev, constants.quote_max, constants.site_url
+PUBLIC_DATA_URL, PUBLIC_SITE_DATA_URL = constants.public_data_url, constants.public_site_data_url
+N_FOLDS, REPORT_NOTE = summaries.n_folds, report.report_note
+PHASE_CITE_TEXT, PHASE_EXAMPLES, PHASE_MODELS_MAX, PHASE_NAMES_MAX = (
+    phases.phase_cite_text,
+    phases.phase_examples,
+    phases.phase_models_max,
+    phases.phase_names_max,
+)
+PHASE_REFS_SUMMARY, PHASE_STRUCTURE_KEYS, PHASE_TIERS = phases.phase_refs_summary, phases.phase_structure_keys, phases.phase_tiers
+TDB_STATEMENT_MAX = phases.tdb_statement_max

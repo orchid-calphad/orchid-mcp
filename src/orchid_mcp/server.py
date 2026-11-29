@@ -482,6 +482,7 @@ def build_fastmcp(host: str = "127.0.0.1", port: int = 8000) -> Any:
         server = cls(server_name, instructions=server_instructions, version=__version__)
     else:
         server = cls(server_name, instructions=server_instructions, host=host, port=port)
+    server._orchid_http = {"host": host, "port": port, "gen": gen}  # read back by run_sdk
     for fn in tool_functions:
         server.tool(structured_output=False)(_raising(fn, gen))
     for uri, (key, desc, mime) in resource_table.items():
@@ -503,14 +504,23 @@ def build_fastmcp(host: str = "127.0.0.1", port: int = 8000) -> Any:
     return server
 
 
-def run_sdk(server: Any, transport: str, host: str = "127.0.0.1", port: int = 8000) -> None:
-    """Run an SDK server on stdio or streamable HTTP; host and port apply to HTTP only."""
+def run_sdk(server: Any, transport: str, host: str | None = None, port: int | None = None) -> None:
+    """Run an SDK server on stdio or streamable HTTP.
+
+    Args:
+        server (Any): Server returned by ``build_fastmcp``.
+        transport (str): ``"stdio"`` or ``"http"``.
+        host (str | None): HTTP bind address; defaults to the one given to ``build_fastmcp``.
+        port (int | None): HTTP port; defaults to the one given to ``build_fastmcp``.
+    """
     if transport == "stdio":
         server.run(transport="stdio")
         return
-    _, gen = _sdk_server_class()
-    if gen >= 2:
-        server.run(transport="streamable-http", host=host, port=port)
+    cfg = getattr(server, "_orchid_http", None) or {"host": "127.0.0.1", "port": 8000, "gen": _sdk_server_class()[1]}
+    if cfg["gen"] >= 2:
+        server.run(
+            transport="streamable-http", host=cfg["host"] if host is None else host, port=cfg["port"] if port is None else port
+        )
     else:
         server.run(transport="streamable-http")
 
@@ -552,7 +562,7 @@ def main(argv: list[str] | None = None) -> int:
         if not sdk_available():
             print("streamable HTTP needs the MCP SDK: pip install mcp", file=sys.stderr)
             return 2
-        run_sdk(build_fastmcp(args.host, args.port), "http", args.host, args.port)
+        run_sdk(build_fastmcp(args.host, args.port), "http")
         return 0
     if sdk_available() and not args.fallback:
         run_sdk(build_fastmcp(), "stdio")
@@ -561,6 +571,34 @@ def main(argv: list[str] | None = None) -> int:
 
         run_fallback_stdio()
     return 0
+
+
+# Backward-compatible names: the pre-restyle spellings keep working.
+SERVER_NAME, INSTRUCTIONS, TOOLS, RESOURCES = server_name, server_instructions, tool_functions, resource_table
+_old_stdio_names = {
+    "handle_request": "handle_request",
+    "run_fallback_stdio": "run_fallback_stdio",
+    "PROTOCOL_VERSION": "protocol_version",
+}
+
+
+def __getattr__(name: str) -> Any:
+    """Serve the names that moved to ``stdio`` (imported lazily: ``stdio`` imports this module).
+
+    Args:
+        name (str): Attribute asked for.
+
+    Returns:
+        The attribute of ``orchid_mcp.stdio`` that replaced the old one.
+
+    Raises:
+        AttributeError: When the name is not one of the moved names.
+    """
+    if name in _old_stdio_names:
+        from . import stdio  # noqa: PLC0415 (stdio imports this module)
+
+        return getattr(stdio, _old_stdio_names[name])
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 if __name__ == "__main__":

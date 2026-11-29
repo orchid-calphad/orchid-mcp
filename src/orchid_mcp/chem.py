@@ -171,3 +171,7 @@ def composition_system(comp: dict[str, float]) -> str:
         The sorted, hyphen-joined element tokens.
     """
     return "-".join(sorted(comp))
+
+
+# Backward-compatible names: the pre-restyle spellings keep working.
+ELEMENTS = elements
