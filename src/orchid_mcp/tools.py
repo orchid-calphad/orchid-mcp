@@ -1119,12 +1119,27 @@ class Orchid:
         cat = self.site.read_json("catalog.json")
         return cat if isinstance(cat, list) else cat.get("records", [])
 
+    def _catalog_hashes(self) -> dict[str, dict[str, Any]]:
+        """catalog_hashes.json rows by file name (site releases from v2027.01); empty when the file is absent."""
+        cached = getattr(self, "_catalog_hashes_cache", None)
+        if cached is not None:
+            return cached
+        try:
+            data = self.site.read_json("catalog_hashes.json")
+        except Exception:  # noqa: BLE001 - older site data have no checksum file
+            data = None
+        self._catalog_hashes_cache = {r["name"]: r for r in (data or {}).get("entries", []) if r.get("name")}
+        return self._catalog_hashes_cache
+
     def _known_sha(self) -> dict[str, str]:
         out = {}
         for rows in self._pd_index().get("systems", {}).values():
             for r in rows:
                 if r.get("tdb") and r.get("sha256"):
                     out[r["tdb"]] = r["sha256"]
+        for name, r in self._catalog_hashes().items():  # the catalogue's own checksums take precedence
+            if r.get("basis") == "distributed" and r.get("sha256"):
+                out[name] = r["sha256"]
         return out
 
     def _catalog_entry(self, e: dict[str, Any], sha: dict[str, str]) -> dict[str, Any]:
@@ -1133,6 +1148,10 @@ class Orchid:
         out["redistributable_here"] = bool(bundled)
         out["orchid_download_url"] = f"{PUBLIC_SITE_DATA_URL}{e['local_path']}" if bundled else None
         out["sha256"] = sha.get(e.get("name", "")) if bundled else None
+        h = self._catalog_hashes().get(e.get("name", ""), {})
+        if not bundled and h.get("basis") == "fetched_copy":
+            # checksum of the copy ORCHID last retrieved from the source; a different upstream file means a new version
+            out["last_checked"] = {k: h.get(k) for k in ("sha256", "md5", "git_blob_sha1", "bytes", "retrieved")}
         out["access"] = {
             "bundled": "download from ORCHID (licence permits redistribution); cite the original assessment",
             "fetched": "not redistributed by ORCHID: download from the original source (download_url / source_url)",
