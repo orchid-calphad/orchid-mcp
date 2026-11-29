@@ -4,6 +4,9 @@ tests/fixtures/orchid-synthetic is ORCHID-shaped and invented (release "syntheti
 it is not scientific data. The real-data tests in the other files skip in CI; these run everywhere.
 """
 
+import json
+import shutil
+import tempfile
 from pathlib import Path
 from unittest import TestCase
 
@@ -102,3 +105,36 @@ class TestSyntheticTdbCatalog(_SyntheticCase):
         """A fetched-tier file has no content; the response explains why."""
         r = self.fx.get_tdb("NiTi-99Tan.tdb")
         assert r["content"] is None and "content_withheld" in r
+
+    def test_without_checksum_file_no_last_checked(self):
+        """Site data without catalog_hashes.json (older releases) give no last_checked field."""
+        r = self.fx.list_tdb_files(["Ni", "Ti"], exact=True, fields="full")
+        assert "last_checked" not in r["files"][0]
+
+
+class TestSyntheticCatalogHashes(TestCase):
+    """Tests for catalog_hashes.json: fetched copies get last_checked, distributed digests override the index."""
+
+    def test_last_checked_for_fetched_and_digest_for_distributed(self):
+        """A fetched_copy row adds last_checked to the withheld entry; a distributed row sets the bundled sha256."""
+        rows = [
+            {
+                "name": "NiTi-99Tan.tdb",
+                "basis": "fetched_copy",
+                "sha256": "ab" * 32,
+                "md5": "cd" * 16,
+                "bytes": 7,
+                "retrieved": "2027-01-02",
+            },
+            {"name": "AlNi-05Mie.tdb", "basis": "distributed", "sha256": "ef" * 32},
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp) / "site"
+            shutil.copytree(fixture / "site", site)
+            (site / "catalog_hashes.json").write_text(json.dumps({"entries": rows}), encoding="utf-8")
+            orchid = Orchid(DataSource(fixture / "data"), DataSource(site))
+            files = {f["name"]: f for f in orchid.list_tdb_files(["Ni"], fields="full")["files"]}
+        assert files["NiTi-99Tan.tdb"]["last_checked"]["sha256"] == "ab" * 32
+        assert files["NiTi-99Tan.tdb"]["last_checked"]["retrieved"] == "2027-01-02"
+        assert files["AlNi-05Mie.tdb"]["sha256"] == "ef" * 32
+        assert "last_checked" not in files["AlNi-05Mie.tdb"]
