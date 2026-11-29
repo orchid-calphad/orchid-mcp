@@ -68,10 +68,28 @@ class TdbTools:
             for r in rows:
                 if r.get("tdb") and r.get("sha256"):
                     out[r["tdb"]] = r["sha256"]
+        for name, r in self._catalog_hashes().items():  # the catalogue's own checksums take precedence
+            if r.get("basis") == "distributed" and r.get("sha256"):
+                out[name] = r["sha256"]
         return out
 
-    @staticmethod
-    def _catalog_entry(e: dict[str, Any], sha: dict[str, str]) -> dict[str, Any]:
+    def _catalog_hashes(self) -> dict[str, dict[str, Any]]:
+        """Rows of ``catalog_hashes.json`` by file name (site releases from v2027.01).
+
+        Returns:
+            File name to row; empty when the site data have no checksum file.
+        """
+        cached = getattr(self, "_catalog_hashes_cache", None)
+        if cached is not None:
+            return cached
+        try:
+            data = self._core.site.read_json("catalog_hashes.json")
+        except DataSourceError:  # older site data have no checksum file
+            data = None
+        self._catalog_hashes_cache = {r["name"]: r for r in (data or {}).get("entries", []) if r.get("name")}
+        return self._catalog_hashes_cache
+
+    def _catalog_entry(self, e: dict[str, Any], sha: dict[str, str]) -> dict[str, Any]:
         """Catalog entry with its redistribution flag, download URL, digest and access note.
 
         Args:
@@ -79,13 +97,17 @@ class TdbTools:
             sha (dict[str, str]): Known digests by file name.
 
         Returns:
-            A copy of the entry with the ORCHID-derived fields added.
+            A copy of the entry with the ORCHID-derived fields added (``last_checked`` for fetched copies).
         """
         out = dict(e)
         bundled = e.get("tier") == "bundled" and e.get("license_status") == "confirmed" and e.get("local_path")
         out["redistributable_here"] = bool(bundled)
         out["orchid_download_url"] = f"{public_site_data_url}{e['local_path']}" if bundled else None
         out["sha256"] = sha.get(e.get("name", "")) if bundled else None
+        h = self._catalog_hashes().get(e.get("name", ""), {})
+        if not bundled and h.get("basis") == "fetched_copy":
+            # checksum of the copy ORCHID last retrieved from the source; a different upstream file means a new version
+            out["last_checked"] = {k: h.get(k) for k in ("sha256", "md5", "git_blob_sha1", "bytes", "retrieved")}
         out["access"] = tdb_access.get(e.get("tier"), "see source_url")
         return out
 
